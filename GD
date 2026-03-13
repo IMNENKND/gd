@@ -1,0 +1,100 @@
+import pygame
+import sys
+import random
+
+# --- Initialization ---
+pygame.init()
+pygame.mixer.init()
+SCREEN_WIDTH, SCREEN_HEIGHT = 800, 450
+screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
+clock = pygame.time.Clock()
+
+# --- Assets ---
+try:
+    death_sound = pygame.mixer.Sound("explode.wav")
+except: death_sound = None
+
+# --- Classes ---
+class Particle:
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+        self.vx, self.vy = random.uniform(-5, 5), random.uniform(-10, 2)
+        self.life = 255
+    def update(self):
+        self.x += self.vx; self.y += self.vy; self.vy += 0.4; self.life -= 10
+    def draw(self, surf):
+        if self.life > 0:
+            s = pygame.Surface((5, 5)); s.set_alpha(self.life); s.fill((0, 255, 255))
+            surf.blit(s, (self.x, self.y))
+
+class Player:
+    def __init__(self):
+        self.reset()
+    def reset(self):
+        self.rect = pygame.Rect(150, 310, 40, 40)
+        self.vel_y, self.mode, self.angle = 0, "CUBE", 0
+        self.is_jumping = False
+    def update(self, keys):
+        if self.mode == "CUBE":
+            self.vel_y += 0.8
+            if keys[pygame.K_SPACE] and self.rect.bottom >= 350: self.vel_y = -13
+        elif self.mode == "SHIP":
+            self.vel_y += (-0.6 if keys[pygame.K_SPACE] else 0.6)
+        elif self.mode == "WAVE":
+            self.vel_y = -7 if keys[pygame.K_SPACE] else 7
+        
+        self.rect.y += self.vel_y
+        if self.rect.bottom >= 350: self.rect.bottom = 350; self.vel_y = 0
+        if self.rect.top <= 50: self.rect.top = 50; self.vel_y = 0
+        self.angle -= 5
+
+class GameObject:
+    def __init__(self, x, type):
+        self.rect = pygame.Rect(x, 310, 40, 40)
+        self.type = type # 'SPIKE', 'PORTAL_SHIP', 'ORB'
+    def update(self, speed):
+        self.rect.x -= speed
+
+# --- Setup Loop ---
+player = Player()
+objects = [GameObject(800, 'SPIKE'), GameObject(1200, 'PORTAL_SHIP'), GameObject(1600, 'ORB')]
+particles = []
+game_state = "PLAYING"
+speed = 8
+
+while True:
+    screen.fill((20, 20, 25))
+    keys = pygame.key.get_pressed()
+    
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT: pygame.quit(); sys.exit()
+        if event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE:
+            for obj in objects:
+                if obj.type == 'ORB' and player.rect.colliderect(obj.rect):
+                    player.vel_y = -15
+
+    if game_state == "PLAYING":
+        player.update(keys)
+        for obj in objects:
+            obj.update(speed)
+            if obj.rect.x < -50: obj.rect.x = 900
+            
+            # Interactions
+            if player.rect.colliderect(obj.rect):
+                if obj.type == 'SPIKE':
+                    game_state = "GAMEOVER"
+                    if death_sound: death_sound.play()
+                    for _ in range(20): particles.append(Particle(player.rect.centerx, player.rect.centery))
+                elif obj.type == 'PORTAL_SHIP': player.mode = "SHIP"
+
+    # Drawing
+    pygame.draw.rect(screen, (50, 50, 80), (0, 350, 800, 100))
+    for obj in objects:
+        color = (255, 50, 50) if obj.type == 'SPIKE' else (255, 0, 255)
+        pygame.draw.rect(screen, color, obj.rect)
+    
+    player.draw(screen) if hasattr(player, 'draw') else pygame.draw.rect(screen, (0, 255, 255), player.rect)
+    for p in particles: p.update(); p.draw(screen)
+    
+    pygame.display.flip()
+    clock.tick(60)
